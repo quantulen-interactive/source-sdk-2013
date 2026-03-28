@@ -22,6 +22,7 @@
 #ifdef MAPBASE
 #include "grenade_frag.h"
 #include "mapbase/GlobalStrings.h"
+#include "vscript/ivscript.h"
 #endif
 
 // memdbgon must be the last include file in a .cpp file!!!
@@ -107,6 +108,7 @@ int g_interactionMetrocopIdleChatter = 0;
 int g_interactionMetrocopClearSentenceQueues = 0;
 
 extern int g_interactionHitByPlayerThrownPhysObj;
+extern IScriptVM* g_pScriptVM;
 
 ConVar	sk_metropolice_stitch_reaction( "sk_metropolice_stitch_reaction","1.0");
 ConVar	sk_metropolice_stitch_tight_hitcount( "sk_metropolice_stitch_tight_hitcount","2");
@@ -708,6 +710,10 @@ void CNPC_MetroPolice::Spawn( void )
 	{
 		AddSpawnFlags( SF_NPC_GAG );
 	}
+
+#ifdef THS
+	AddSpawnFlags(DAMAGE_NO);
+#endif
 
 	if (!m_bSimpleCops)
 	{

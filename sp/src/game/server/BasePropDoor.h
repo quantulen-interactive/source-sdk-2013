@@ -106,6 +106,10 @@ public:
 	const char *ScriptGetUnlockedSound() { return STRING( m_ls.sUnlockedSound ); }
 #endif
 
+#ifdef THS
+	int GetMinBandLevel() { return m_iMinBandLevel; }
+#endif
+
 protected:
 
 	enum DoorState_t
@@ -219,6 +223,10 @@ private:
 	// }
 
 	int		m_nHardwareType;
+
+#ifdef THS
+	int		m_iMinBandLevel;
+#endif
 	
 	DoorState_t m_eDoorState;	// Holds whether the door is open, closed, opening, or closing.
 

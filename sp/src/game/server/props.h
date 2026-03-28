@@ -316,6 +316,9 @@ public:
 	void	OnRestore( void );
 	bool	OverridePropdata( void );
 	void	HandleAnimEvent( animevent_t *pEvent );
+#ifdef THS
+	void	SecurityCameraThink();
+#endif
 
 	// baseentity - watch dynamic hierarchy updates
 	virtual void	SetParent( CBaseEntity* pNewParent, int iAttachment = -1 );
@@ -351,6 +354,9 @@ public:
 #ifdef MAPBASE // From Alien Swarm SDK
 	bool				m_bHoldAnimation;
 #endif
+#ifdef THS
+	bool				m_bIsSecurityCamera;
+#endif
 	bool				m_bRandomAnimator;
 	float				m_flNextRandAnim;
 	float				m_flMinRandAnimTime;
@@ -362,6 +368,8 @@ public:
 #ifdef MAPBASE // From Alien Swarm SDK
 	bool				m_bUpdateAttachedChildren;	// For props with children on attachment points, update their child touches as we animate
 #endif
+
+
 
 	CNetworkVar( bool, m_bUseHitboxesForRenderBox );
 

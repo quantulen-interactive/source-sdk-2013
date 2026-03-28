@@ -369,6 +369,11 @@ public:
 	void RefreshProtagonistWeaponData( CBaseCombatWeapon *pWeapon );
 #endif
 
+#ifdef THS
+	bool m_bInSecurityLOS; // Tracks if any camera currently sees the player
+	bool IsInSecurityLOS();
+#endif
+
 	CSoundPatch *m_sndLeeches;
 	CSoundPatch *m_sndWaterSplashes;
 
@@ -429,6 +434,11 @@ private:
 	float				m_flMoveTime;		//Amount of time we've been in motion
 	float				m_flLastDamageTime;	//Last time we took damage
 	float				m_flTargetFindTime;
+
+#ifdef THS
+	bool				m_bIsPlayerBusted = false;
+	float				m_flNextDamageTime;
+#endif
 
 	EHANDLE				m_hPlayerProxy;
 

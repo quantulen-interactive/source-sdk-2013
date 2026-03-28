@@ -639,6 +639,10 @@ BEGIN_ENT_SCRIPTDESC( CHL2_Player, CBasePlayer, "The HL2 player entity." )
 	DEFINE_SCRIPTFUNC( AddAnimStateLayer, "Adds a custom sequence index as a misc. layer for the singleplayer anim state, wtih parameters for blending in/out, setting the playback rate, holding the animation at the end, and only playing when the player is still." )
 #endif
 
+#ifdef THS
+	DEFINE_SCRIPTFUNC(IsInSecurityLOS, "Returns true if the player is seen by a camera.")
+#endif
+
 END_SCRIPTDESC();
 #endif
 
@@ -711,6 +715,10 @@ void CHL2_Player::Precache( void )
 	PrecacheScriptSound( "HL2Player.TrainUse" );
 	PrecacheScriptSound( "HL2Player.Use" );
 	PrecacheScriptSound( "HL2Player.BurnPain" );
+#ifdef THS
+	PrecacheScriptSound("Security.KlaxonLoop");
+	PrecacheScriptSound("Geiger.BeepLow");
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -738,7 +746,11 @@ void CHL2_Player::EquipSuit( bool bPlayEffects )
 {
 	MDLCACHE_CRITICAL_SECTION();
 	BaseClass::EquipSuit();
-	
+
+#ifdef THS
+	SetArmorValue(100);
+#endif
+
 	m_HL2Local.m_bDisplayReticle = true;
 
 	if ( bPlayEffects == true )
@@ -1168,6 +1180,49 @@ void CHL2_Player::PreThink(void)
 			m_nButtons &= ~(IN_ATTACK|IN_ATTACK2);
 		}
 	}
+
+#ifdef THS
+	// Check if the player's in LOS
+	if (m_bInSecurityLOS)
+	{
+		// Check if we're within the interval
+		if (gpGlobals->curtime >= m_flNextDamageTime)
+		{
+			if (m_iHealth > 0)
+			{
+				m_iHealth -= 1;
+				EmitSound("Geiger.BeepLow");
+			}
+
+			m_flNextDamageTime = gpGlobals->curtime + 0.0625f;
+		}
+	}
+	else m_flNextDamageTime = gpGlobals->curtime;
+
+	if (m_iHealth <= 0 && !m_bIsPlayerBusted)
+	{
+		m_bIsPlayerBusted = true;
+
+		CBaseEntity* pLoadSave = CreateEntityByName("player_loadsaved");
+		if (pLoadSave)
+		{
+			pLoadSave->KeyValue("duration", "0.6");
+			pLoadSave->KeyValue("holdtime", "5.5");
+			pLoadSave->KeyValue("loadtime", "6.0");
+			pLoadSave->KeyValue("renderamt", "255");
+			pLoadSave->KeyValue("rendercolor", "0 0 0");
+			DispatchSpawn(pLoadSave);
+			pLoadSave->AcceptInput("Reload", this, this, variant_t(), 0);
+		}
+
+		UTIL_ShowMessageAll("GAMEOVER_ALARM");
+		EmitSound("Security.KlaxonLoop");
+
+		AddFlag(FL_FROZEN); // Disable player movement
+	}
+
+	m_bInSecurityLOS = false;
+#endif
 }
 
 void CHL2_Player::PostThink( void )
@@ -1563,6 +1618,10 @@ void CHL2_Player::Spawn(void)
 	
 	if (m_iszProtagonistName != NULL_STRING)
 		SetProtagonist( STRING( m_iszProtagonistName ) );
+#endif
+
+#ifdef THS
+	m_bInSecurityLOS = false;
 #endif
 
 	//
@@ -4516,6 +4575,13 @@ bool CHL2_Player::IsCustomSuitDeviceActive( int iDeviceID )
 
 	return SuitPower_IsDeviceActive( SuitDeviceCustom[iDeviceID] );
 }
+
+#ifdef THS
+bool CHL2_Player::IsInSecurityLOS()
+{
+	return m_bInSecurityLOS;
+}
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Gets our protagonist name, if we have one

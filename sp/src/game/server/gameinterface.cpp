@@ -1660,12 +1660,10 @@ static TITLECOMMENT gTitleComments[] =
 	{ "escape_",				"#Portal_Chapter11_Title"  },
 	{ "background2",			"#Portal_Chapter12_Title"  },
 #else
-	{ "intro", "#HL2_Chapter1_Title" },
+	{ "heist_intro", "#THS_Chapter1_Title" },
 
-	{ "d1_trainstation_05", "#HL2_Chapter2_Title" },
-	{ "d1_trainstation_06", "#HL2_Chapter2_Title" },
-	
-	{ "d1_trainstation_", "#HL2_Chapter1_Title" },
+	{ "heist_ground_01", "#THS_Chapter2_Title" },
+	{ "heist_basement_01", "#THS_Chapter3_Title" },
 
 	{ "d1_canals_06", "#HL2_Chapter4_Title" },
 	{ "d1_canals_07", "#HL2_Chapter4_Title" },

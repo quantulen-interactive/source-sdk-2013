@@ -46,6 +46,9 @@
 #include "collisionutils.h"
 #include "vstdlib/IKeyValuesSystem.h" // From Alien Swarm SDK
 #endif
+#ifdef THS
+#include "hl2_player.h"
+#endif
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -2155,6 +2158,20 @@ void CDynamicProp::Spawn( )
 		}
 	}
 #endif
+
+#ifdef THS
+	const char* pszModelName = modelinfo->GetModelName(GetModel());
+	if (pszModelName && Q_stristr(pszModelName, "securitycamera.mdl"))
+	{
+		m_bIsSecurityCamera = true;
+		SetThink(&CDynamicProp::AnimThink);
+		SetNextThink(gpGlobals->curtime + 0.1f);
+	}
+	else
+	{
+		m_bIsSecurityCamera = false;
+	}
+#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -2356,6 +2373,59 @@ void CDynamicProp::NotifyPositionChanged( CBaseEntity *pEntity )
 	m_BoneFollowerManager.UpdateBoneFollowers(this);
 }
 
+
+#ifdef THS
+void CDynamicProp::SecurityCameraThink()
+{
+	Vector vecCamOrigin;
+	QAngle angCamAngles;
+	int iAttachment = LookupAttachment("WireCam");
+	if (iAttachment <= 0) return;
+
+	GetAttachment(iAttachment, vecCamOrigin, angCamAngles);
+
+	QAngle angLens = angCamAngles;
+	angLens.y -= 90.0f;
+
+	Vector vecLensForward;
+	AngleVectors(angLens, &vecLensForward);
+
+	CBasePlayer* pPlayer = UTIL_GetLocalPlayer();
+	if (!pPlayer || !pPlayer->IsAlive()) return;
+
+	Vector vecToPlayer = pPlayer->EyePosition() - vecCamOrigin;
+	float flDist = vecToPlayer.Length();
+	if (flDist > 1500.0f) return;
+	vecToPlayer /= flDist;
+
+	// 0.707 = 45 degrees either side (90 degree total FOV)
+	if (vecLensForward.Dot(vecToPlayer) > 0.707f)
+	{
+		trace_t tr;
+		UTIL_TraceLine(vecCamOrigin, pPlayer->EyePosition(), MASK_SHOT, this, COLLISION_GROUP_NONE, &tr);
+
+		if (tr.m_pEnt == pPlayer)
+		{
+			CHL2_Player* pHL2Player = static_cast<CHL2_Player*>(pPlayer);
+			if (pHL2Player) pHL2Player->m_bInSecurityLOS = true;
+		}
+	}
+
+	if (g_pDeveloper->GetInt() > 0)
+	{
+		NDebugOverlay::Line(vecCamOrigin, vecCamOrigin + vecLensForward * 200, 0, 255, 0, false, 0.1f);
+
+		Vector vecL, vecR;
+		QAngle aL = angLens; aL.y += 45;
+		QAngle aR = angLens; aR.y -= 45;
+		AngleVectors(aL, &vecL);
+		AngleVectors(aR, &vecR);
+		NDebugOverlay::Line(vecCamOrigin, vecCamOrigin + vecL * 200, 255, 255, 0, false, 0.1f);
+		NDebugOverlay::Line(vecCamOrigin, vecCamOrigin + vecR * 200, 255, 255, 0, false, 0.1f);
+	}
+}
+#endif
+
 //------------------------------------------------------------------------------
 // Purpose:
 //------------------------------------------------------------------------------
@@ -2434,6 +2504,16 @@ void CDynamicProp::AnimThink( void )
 		{
 			pChild->PhysicsTouchTriggers();
 		}		
+	}
+#endif
+
+#ifdef THS
+	m_BoneFollowerManager.UpdateBoneFollowers(this);
+
+	// NEW CAMERA LOGIC
+	if (m_bIsSecurityCamera)
+	{
+		SecurityCameraThink();
 	}
 #endif
 }
@@ -4192,6 +4272,9 @@ BEGIN_DATADESC(CBasePropDoor)
 	DEFINE_KEYFIELD(m_flNPCOpenDistance, FIELD_FLOAT, "opendistoverride"),
 	DEFINE_KEYFIELD(m_eNPCOpenFrontActivity, FIELD_INTEGER, "openfrontactivityoverride"),
 	DEFINE_KEYFIELD(m_eNPCOpenBackActivity, FIELD_INTEGER, "openbackactivityoverride"),
+#endif
+#ifdef THS
+	DEFINE_KEYFIELD(m_iMinBandLevel, FIELD_INTEGER, "min_band_level"),
 #endif
 	DEFINE_KEYFIELD(m_SlaveName, FIELD_STRING, "slavename" ),
 	DEFINE_FIELD(m_bLocked, FIELD_BOOLEAN),

@@ -915,3 +915,221 @@ void CNewRecharge::Off(void)
 		}
 	}
 }
+
+#ifdef THS
+// func_band_charger
+class CFuncBandCharger : public CBaseToggle
+{
+public:
+	DECLARE_CLASS(CFuncBandCharger, CBaseToggle);
+
+	void Spawn();
+	void Precache(void);
+	bool CreateVPhysics();
+	void Off(void);
+	void Recharge(void);
+	void Use(CBaseEntity* pActivator, CBaseEntity* pCaller, USE_TYPE useType, float value);
+	virtual int ObjectCaps(void) { return (BaseClass::ObjectCaps() | m_iCaps); }
+
+	// --- Added missing function declarations ---
+	void MaintainCharge(void);
+	void SetCableVisibility(bool bVisible);
+
+private:
+	void InputRecharge(inputdata_t& inputdata);
+	float MaxJuice() const;
+	void UpdateJuice(int newJuice);
+
+	DECLARE_DATADESC();
+
+	float   m_flNextCharge;
+	int     m_iJuice;
+	int     m_iMaxJuice;
+	int     m_iOn;
+	int     m_iCaps; // Added to allow shifting between Impulse and Continuous use
+	float   m_flSoundTime;
+	string_t m_sCableEntityName;
+
+	COutputFloat m_OutRemainingCharge;
+	COutputEvent m_OnFull;
+	COutputEvent m_OnEmpty;
+	COutputEvent m_OnPlayerUse; // --- Added missing output ---
+};
+
+BEGIN_DATADESC(CFuncBandCharger)
+DEFINE_FIELD(m_flNextCharge, FIELD_TIME),
+DEFINE_KEYFIELD(m_iJuice, FIELD_INTEGER, "Charge"),
+DEFINE_KEYFIELD(m_iMaxJuice, FIELD_INTEGER, "MaxCharge"),
+DEFINE_KEYFIELD(m_sCableEntityName, FIELD_STRING, "CableEntityName"),
+DEFINE_FIELD(m_iOn, FIELD_INTEGER),
+DEFINE_FIELD(m_flSoundTime, FIELD_TIME),
+
+DEFINE_FUNCTION(Off),
+DEFINE_FUNCTION(Recharge),
+DEFINE_FUNCTION(MaintainCharge),
+
+DEFINE_OUTPUT(m_OutRemainingCharge, "OutRemainingCharge"),
+DEFINE_OUTPUT(m_OnFull, "OnFull"),
+DEFINE_OUTPUT(m_OnEmpty, "OnEmpty"),
+DEFINE_OUTPUT(m_OnPlayerUse, "OnPlayerUse"),
+
+DEFINE_INPUTFUNC(FIELD_VOID, "Recharge", InputRecharge),
+END_DATADESC()
+
+LINK_ENTITY_TO_CLASS(func_band_charger, CFuncBandCharger);
+
+void CFuncBandCharger::Spawn()
+{
+	Precache();
+	SetSolid(SOLID_BSP);
+	SetMoveType(MOVETYPE_PUSH);
+	SetModel(STRING(GetModelName()));
+	SetCableVisibility(false);
+
+	if (m_iMaxJuice <= 0) m_iMaxJuice = 30;
+	if (m_iJuice <= 0) m_iJuice = m_iMaxJuice;
+
+	m_iCaps = FCAP_CONTINUOUS_USE;
+
+	CreateVPhysics();
+}
+
+void CFuncBandCharger::Precache()
+{
+	PrecacheScriptSound("SuitRecharge.Deny");
+	PrecacheScriptSound("SuitRecharge.Start");
+	PrecacheScriptSound("SuitRecharge.ChargingLoop");
+	PrecacheScriptSound("Town.d1_town_02_elevbell1");
+}
+
+bool CFuncBandCharger::CreateVPhysics() { VPhysicsInitStatic(); return true; }
+
+float CFuncBandCharger::MaxJuice() const { return (float)m_iMaxJuice; }
+
+void CFuncBandCharger::SetCableVisibility(bool bVisible)
+{
+	if (m_sCableEntityName == NULL_STRING) return;
+
+	CBaseEntity* pCable = gEntList.FindEntityByName(NULL, m_sCableEntityName);
+	while (pCable)
+	{
+		if (bVisible)
+			pCable->RemoveEffects(EF_NODRAW);
+		else
+			pCable->AddEffects(EF_NODRAW);
+
+		pCable = gEntList.FindEntityByName(pCable, m_sCableEntityName);
+	}
+}
+
+void CFuncBandCharger::Use(CBaseEntity* pActivator, CBaseEntity* pCaller, USE_TYPE useType, float value)
+{
+    // If we are already in the middle of a charge loop, ignore further inputs
+    if (m_iOn != 0)
+        return;
+
+    CBasePlayer* pPlayer = ToBasePlayer(pActivator);
+    if (!pPlayer)
+        return;
+
+    // Check current properties before attempting charge
+    if (pPlayer->ArmorValue() >= 100 || m_iJuice <= 0 || !pPlayer->IsSuitEquipped())
+    {
+        if (m_flSoundTime <= gpGlobals->curtime)
+        {
+			// Deny sound has a cooldown to prevent sound-spamming
+            EmitSound("SuitRecharge.Deny");
+            m_flSoundTime = gpGlobals->curtime + 0.6f;
+        }
+        return;
+    }
+
+    // Start the charge
+    m_iOn = 1;
+    EmitSound("SuitRecharge.Start");
+    m_flSoundTime = gpGlobals->curtime + 0.56f;
+
+    SetCableVisibility(true);
+    pPlayer->AddFlag(FL_FROZEN);
+    pPlayer->m_Local.m_iHideHUD |= HIDEHUD_WEAPONSELECTION;
+
+    CBaseViewModel* pViewModel = pPlayer->GetViewModel();
+    if (pViewModel)
+        pViewModel->AddEffects(EF_NODRAW);
+
+    m_OnPlayerUse.FireOutput(pPlayer, this);
+
+    SetNextThink(gpGlobals->curtime + 0.05f);
+    SetThink(&CFuncBandCharger::MaintainCharge);
+}
+
+// Helper function to keep the player locked
+void CFuncBandCharger::MaintainCharge()
+{
+	CBasePlayer* pPlayer = UTIL_PlayerByIndex(1);
+	if (!pPlayer) return;
+
+	// Check for completion
+	if (pPlayer->ArmorValue() >= 100 || m_iJuice <= 0)
+	{
+		if (pPlayer->ArmorValue() >= 100)
+			m_OnFull.FireOutput(pPlayer, this);
+
+		Off();
+		return;
+	}
+
+	// 2. Strip buttons every frame
+	pPlayer->m_nButtons &= ~(IN_ATTACK | IN_ATTACK2 | IN_WEAPON1 | IN_WEAPON2 | IN_USE);
+
+	// 3. Looping sound
+	if (m_iOn == 1 && m_flSoundTime <= gpGlobals->curtime)
+	{
+		m_iOn = 2;
+		EmitSound("SuitRecharge.ChargingLoop");
+	}
+
+	// 4. Give Armor
+	if (m_flNextCharge <= gpGlobals->curtime)
+	{
+		m_iJuice--;
+		pPlayer->IncrementArmorValue(1, 100);
+
+		float flRemaining = (float)m_iJuice / MaxJuice();
+		m_OutRemainingCharge.Set(flRemaining, pPlayer, this);
+
+		m_flNextCharge = gpGlobals->curtime + 0.1f;
+	}
+
+	// Continue thinking
+	SetNextThink(gpGlobals->curtime + 0.05f);
+}
+
+void CFuncBandCharger::Off()
+{
+	CBasePlayer* pPlayer = UTIL_PlayerByIndex(1);
+
+	if (m_iOn > 1) StopSound("SuitRecharge.ChargingLoop");
+
+	if (pPlayer)
+	{
+		// Restore Player State
+		pPlayer->RemoveFlag(FL_FROZEN);
+		pPlayer->m_Local.m_iHideHUD &= ~HIDEHUD_WEAPONSELECTION;
+
+		EmitSound("Town.d1_town_02_elevbell1");
+
+		// Restore Viewmodel
+		CBaseViewModel* pViewModel = pPlayer->GetViewModel();
+		if (pViewModel)
+			pViewModel->RemoveEffects(EF_NODRAW);
+	}
+
+	m_iOn = 0;
+	SetCableVisibility(false);
+	SetThink(NULL);
+}
+
+void CFuncBandCharger::Recharge() { m_iJuice = m_iMaxJuice; }
+void CFuncBandCharger::InputRecharge(inputdata_t& inputdata) { Recharge(); }
+#endif
